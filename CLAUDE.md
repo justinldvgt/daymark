@@ -1,6 +1,6 @@
 # Daymark
 
-Automatic time tracking: macOS menu-bar tracker -> Node server with SQLite -> dashboard.
+Automatic time tracking: tracker for macOS and Windows -> Node server with SQLite -> dashboard.
 
 ## Commands
 
@@ -9,6 +9,7 @@ Automatic time tracking: macOS menu-bar tracker -> Node server with SQLite -> da
 - `npm start` - real server, port 4700, real data in `data/`
 - `cd tracker && swift run TrackerCheck` - tracker logic checks (XCTest needs full Xcode, so it isn't used)
 - `./tracker/build-app.sh` - builds `tracker/dist/Daymark.app`
+- `tracker\windows\build.cmd` - builds the Windows tracker; `build.cmd check` runs its logic checks. Without a PC, GitHub Actions runs both, plus `test/windows.ps1` (service, server and tracker together)
 
 ## Layout
 
@@ -17,6 +18,7 @@ Automatic time tracking: macOS menu-bar tracker -> Node server with SQLite -> da
 - `src/reports.js` - what the dashboard asks for; `src/store.js` - SQLite; `src/server.js` - HTTP and access control
 - `public/` - dashboard, plain HTML/CSS/JS with no build step; `charts.js` draws the SVG, `grid.js` calculates the average week
 - `tracker/Sources/TrackerCore` - testable logic; `tracker/Sources/Daymark` - the menu-bar app
+- `tracker/windows/` - the Windows tracker: `Core.cs` testable logic, `Tray.cs` the taskbar app, `Server.cs` keeps the server running. C# 5 only, for the compiler that comes with Windows
 
 ## Rules
 
@@ -31,6 +33,8 @@ Automatic time tracking: macOS menu-bar tracker -> Node server with SQLite -> da
 - The dashboard is dark only. Onyx black is the base. Indigo (`--work`) means work or selected, for shapes only since it is too dark for text; grey means leisure. Mint (`--action`) is the highlight, only for actions and for what is happening now: solid (`.primary`) to create or save, text or outline (`.soft`, `.link`) for lighter actions, and none on Cancel or Close; red (`.danger`) for ones that take something away.
 - Put user text into the page with `textContent`, never `innerHTML`.
 - Don't copy code from andreasknoor/worktracker. It has no licence.
+
+- The two trackers follow the same rules. Change one, change the other.
 
 ## Tracker protocol
 
