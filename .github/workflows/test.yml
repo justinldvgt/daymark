@@ -13,7 +13,7 @@ jobs:
       - run: npm test
   windows:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,7 +21,14 @@ jobs:
       - run: npm test
       - run: tracker\windows\build.cmd check
         shell: cmd
-      - run: tracker\windows\build.cmd
+  windows-together:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: tracker\windows\build.cmd check && tracker\windows\build.cmd
         shell: cmd
       - name: Server, background service and tracker together
         shell: pwsh

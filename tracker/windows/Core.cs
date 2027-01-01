@@ -37,7 +37,8 @@ namespace Daymark {
             return url.Scheme == "https" || (url.Scheme == "http" && IsLocal(url)) ? url : null;
         }
         public static bool IsLocal(Uri url) {
-            return new[] { "localhost", "127.0.0.1", "[::1]" }.Contains(url.Host.ToLowerInvariant());
+            IPAddress ip;
+            return url.Host.ToLowerInvariant() == "localhost" || (IPAddress.TryParse(url.Host, out ip) && IPAddress.IsLoopback(ip));
         }
     }
 
