@@ -187,8 +187,9 @@ namespace Daymark {
             using (var image = new Bitmap(size, size))
             using (Graphics g = Graphics.FromImage(image))
             using (var corners = new GraphicsPath())
-            using (var indigo = new SolidBrush(Color.FromArgb(0x63, 0x31, 0xfb)))
-            using (var mint = new SolidBrush(Color.FromArgb(0x88, 0xf9, 0xc0))) {
+            using (var cyan = new SolidBrush(Color.FromArgb(0x19, 0xcd, 0xea)))
+            using (var dark = new SolidBrush(Color.FromArgb(0x00, 0x13, 0x16)))
+            using (var magenta = new SolidBrush(Color.FromArgb(0xff, 0x4f, 0xc3))) {
                 float u = size / 16f, r = 7 * u;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 corners.AddArc(0, 0, r, r, 180, 90);
@@ -196,11 +197,11 @@ namespace Daymark {
                 corners.AddArc(size - r, size - r, r, r, 0, 90);
                 corners.AddArc(0, size - r, r, r, 90, 90);
                 corners.CloseFigure();
-                g.FillPath(indigo, corners);
+                g.FillPath(cyan, corners);
                 g.SmoothingMode = SmoothingMode.None;
-                g.FillRectangle(Brushes.White, 2 * u, 6 * u, 5 * u, 4 * u);
-                g.FillRectangle(Brushes.White, 8 * u, 6 * u, 3 * u, 4 * u);
-                g.FillRectangle(mint, 12 * u, 6 * u, 2 * u, 4 * u);
+                g.FillRectangle(dark, 2 * u, 6 * u, 5 * u, 4 * u);
+                g.FillRectangle(dark, 8 * u, 6 * u, 3 * u, 4 * u);
+                g.FillRectangle(magenta, 12 * u, 6 * u, 2 * u, 4 * u);
                 return Icon.FromHandle(image.GetHicon());
             }
         }

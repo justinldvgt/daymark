@@ -1,14 +1,21 @@
 :root{--ease-out:cubic-bezier(.23,1,.32,1);color-scheme:dark;
-  /* Onyx black, electric indigo, tropical mint */
-  --page:#01010d;--card:#0c0b1e;--raised:#1a1836;--ink:#fff;--soft:#a9a7c0;--line:#1d1b36;--axis:#3a3760;--border:rgba(255,255,255,.09);--wash:rgba(255,255,255,.07);
-  --work:#6331fb;--leisure:#6f6d8a;--track:#1f1b45;--bad:#ff9d94;
-  --action:#88f9c0;--action-hover:#b0fbd5;--on-action:#01010d} /* the highlight: actions, and what is happening now */
+  /* Black and cyan, with magenta as the highlight: actions, and what is happening now.
+     --card lets the background through; --solid is for what floats over other content. */
+  --page:#000;--card:rgba(10,15,19,.72);--solid:#0a0e10;--raised:#151c20;--ink:#fff;--soft:#a0adb3;--line:#182126;--axis:#34434a;--border:rgba(255,255,255,.09);--wash:rgba(255,255,255,.07);
+  --work:#19cdea;--on-work:#001316;--leisure:#66757c;--track:#0c2f37;--bad:#ff9a5c;
+  --action:#ff4fc3;--action-hover:#ff82d5;--on-action:#1c0012}
 
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{scrollbar-gutter:stable}
 body{margin:0;background:var(--page);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;accent-color:var(--work)}
-::selection{background:var(--work);color:#fff}
+/* Slow colour behind the page. Only transforms move, so it costs next to nothing. */
+body::before,body::after{content:"";position:fixed;inset:-35%;z-index:-1;pointer-events:none;will-change:transform}
+body::before{background:radial-gradient(38% 30% at 30% 30%,rgba(25,205,234,.17),rgba(25,205,234,.05) 55%,transparent),radial-gradient(30% 34% at 68% 74%,rgba(20,110,220,.15),transparent);animation:flow-a 48s ease-in-out infinite alternate}
+body::after{background:radial-gradient(32% 26% at 72% 30%,rgba(255,79,195,.13),rgba(255,79,195,.04) 55%,transparent),radial-gradient(26% 24% at 28% 76%,rgba(150,60,220,.12),transparent);animation:flow-b 64s ease-in-out infinite alternate}
+@keyframes flow-a{from{transform:translate(-6%,-4%) rotate(-8deg)}to{transform:translate(9%,8%) rotate(14deg) scale(1.12)}}
+@keyframes flow-b{from{transform:translate(6%,-3%) rotate(10deg) scale(1.1)}to{transform:translate(-10%,9%) rotate(-12deg)}}
+::selection{background:var(--work);color:var(--on-work)}
 h1,h2,h3,p,dl,dd{margin:0}
 h1{font-size:18px;display:flex;align-items:center;gap:10px}
 h2{font-size:18px;font-weight:600;line-height:1.35}h3{font-size:15px;font-weight:600}
@@ -17,25 +24,26 @@ h2{font-size:18px;font-weight:600;line-height:1.35}h3{font-size:15px;font-weight
 
 /* Controls */
 button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--axis);border-radius:8px;padding:0 12px;height:36px}
+option{background:var(--solid)}
 button{cursor:pointer;white-space:nowrap;transition:transform .14s var(--ease-out),background-color .14s ease}
 button:active{transform:scale(.97)}
 button:disabled{opacity:.55;cursor:default;transform:none}
 button.primary{background:var(--action);border-color:var(--action);color:var(--on-action);font-weight:600}
 button.soft{color:var(--action);border-color:color-mix(in srgb,var(--action) 45%,var(--card))}
-button.danger{background:#ff6b5e;border-color:#ff6b5e;color:#240604;font-weight:600}
+button.danger{background:#ff8a42;border-color:#ff8a42;color:#240604;font-weight:600}
 button.link{border:0;background:none;padding:0 8px;height:32px;font-size:14px;color:var(--action);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--action) 45%,transparent);text-underline-offset:3px}
 button.link.remove{color:var(--bad);text-decoration-color:color-mix(in srgb,var(--bad) 45%,transparent)}
 :focus-visible{outline:2px solid var(--action);outline-offset:2px}
 @media (hover:hover) and (pointer:fine){
   button:hover{background-color:color-mix(in srgb,var(--ink) 7%,var(--card))}
   button.primary:hover{background-color:var(--action-hover)}
-  button.danger:hover{background-color:#ff8d82}
+  button.danger:hover{background-color:#ffa76f}
   button.soft:hover{background-color:color-mix(in srgb,var(--action) 14%,var(--card))}
   button.link:hover{background:none;text-decoration-color:currentColor}
 }
 .seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--axis);border-radius:8px;background:var(--card)}
 .seg button{border:0;border-radius:6px;height:30px;padding:0 11px;color:var(--soft);background:none}
-.seg button[aria-pressed=true]{background:var(--work);color:#fff}
+.seg button[aria-pressed=true]{background:var(--work);color:var(--on-work);font-weight:600}
 
 /* Page */
 #app{max-width:1040px;margin:auto;padding:20px 20px 72px}
@@ -78,9 +86,9 @@ svg text.strong{fill:var(--ink);font-weight:600}
 .grid{stroke:var(--line)}.axis{stroke:var(--axis)}.nowline{stroke:var(--ink);stroke-width:1.5}
 .target{stroke:var(--soft);stroke-width:1.5;stroke-dasharray:6 4}
 .work{fill:var(--work)}.leisure{fill:var(--leisure)}
-.curve{fill:none;stroke:var(--work);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--work) 55%,transparent))}
+.curve{fill:none;stroke:var(--work);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--work) 30%,transparent))}
 .curve.leisure{stroke:var(--leisure);stroke-width:2;filter:none;fill:none}
-.area{fill:var(--work);opacity:.2}
+.area{fill:var(--work);opacity:.1}
 .point{fill:var(--work);stroke:var(--page);stroke-width:2}.point.leisure{fill:var(--leisure)}.point.last{fill:var(--action)}
 .cell{fill:var(--work)}.cell.none{fill:var(--ink);opacity:.045}
 .cell.over{stroke:var(--ink);stroke-width:1.5}
@@ -113,7 +121,7 @@ th{font-weight:500;color:var(--soft);font-size:13px}tr:last-child td{border-bott
 .more{margin-top:12px}#projects .link{margin-left:-8px}
 
 /* Dialogs */
-dialog{background:var(--card);color:var(--ink);border:1px solid var(--border);border-radius:14px;padding:24px;width:min(560px,calc(100vw - 24px));max-height:88vh;overscroll-behavior:contain;transition:opacity .2s var(--ease-out),transform .2s var(--ease-out)}
+dialog{background:var(--solid);color:var(--ink);border:1px solid var(--border);border-radius:14px;padding:24px;width:min(560px,calc(100vw - 24px));max-height:88vh;overscroll-behavior:contain;transition:opacity .2s var(--ease-out),transform .2s var(--ease-out)}
 @starting-style{dialog[open]{opacity:0;transform:scale(.97)}}
 dialog::backdrop{background:rgba(0,0,0,.65)}
 .dialog-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
@@ -140,7 +148,7 @@ code{overflow-wrap:anywhere;user-select:all}
 
 #toast{position:fixed;left:50%;bottom:24px;width:max-content;max-width:min(520px,calc(100vw - 32px));background:var(--raised);border:1px solid var(--axis);border-radius:10px;padding:12px 16px;box-shadow:0 8px 24px rgba(0,0,0,.22);transform:translate(-50%,calc(100% + 32px));visibility:hidden;transition:transform .4s ease,visibility .4s;z-index:8}
 #toast.show{transform:translate(-50%,0);visibility:visible}
-#tip{position:fixed;z-index:9;pointer-events:none;background:var(--card);border:1px solid var(--axis);border-radius:8px;padding:8px 12px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.16);max-width:260px}
+#tip{position:fixed;z-index:9;pointer-events:none;background:var(--solid);border:1px solid var(--axis);border-radius:8px;padding:8px 12px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.16);max-width:260px}
 #tip b{margin-right:6px}#tip i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
 
 @media (max-width:720px){
@@ -157,6 +165,7 @@ code{overflow-wrap:anywhere;user-select:all}
   .columns{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){
+  body::before,body::after{animation:none}
   button:active{transform:none}
   dialog{transition:opacity .2s ease}@starting-style{dialog[open]{transform:none}}
   #toast{transition:opacity .2s ease,visibility .2s;opacity:0;transform:translate(-50%,0)}#toast.show{opacity:1}

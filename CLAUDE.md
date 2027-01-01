@@ -30,7 +30,7 @@ Automatic time tracking: tracker for macOS and Windows -> Node server with SQLit
 - Time on several devices at once counts once (`flatten` in `core.js`).
 - Day boundaries follow the `timeZone` setting, including 23- and 25-hour days. Never use fixed 24-hour arithmetic for dates.
 - Without a password the server accepts only localhost. Keep the Host check and the JSON-only check; they block other websites.
-- The dashboard is dark only. Onyx black is the base. Indigo (`--work`) means work or selected, for shapes only since it is too dark for text; grey means leisure. Mint (`--action`) is the highlight, only for actions and for what is happening now: solid (`.primary`) to create or save, text or outline (`.soft`, `.link`) for lighter actions, and none on Cancel or Close; red (`.danger`) for ones that take something away.
+- The dashboard is dark only. Black is the base, with faint slow gradients behind the page that stand still under reduced motion. Cyan (`--work`) means work or selected; grey means leisure. Magenta (`--action`) is the highlight, only for actions and for what is happening now: solid (`.primary`) to create or save, text or outline (`.soft`, `.link`) for lighter actions, and none on Cancel or Close; orange (`.danger`, `--bad`) for ones that take something away.
 - Put user text into the page with `textContent`, never `innerHTML`.
 - Don't copy code from andreasknoor/worktracker. It has no licence.
 
