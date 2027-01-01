@@ -5,9 +5,6 @@ app notices *when* you use the keyboard or mouse, never what you type or which
 app you are in. A server turns those moments into sessions, and a dashboard
 shows your day, week and projects.
 
-Inspired by [andreasknoor/worktracker](https://github.com/andreasknoor/worktracker).
-Daymark is written from scratch and shares no code with it.
-
 ## What it does
 
 - **Tracks by itself.** Nothing to start or stop. A long pause ends a session, and a bumped desk doesn't start one.
