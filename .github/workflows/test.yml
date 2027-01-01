@@ -1,6 +1,6 @@
 name: Test
 on:
-  push: { branches: [main] }
+  push: { branches: [main, windows] }
   pull_request:
 permissions: { contents: read }
 jobs:
@@ -11,3 +11,18 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: npm test
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm test
+      - run: tracker\windows\build.cmd check
+        shell: cmd
+      - run: tracker\windows\build.cmd
+        shell: cmd
+      - name: Server, background service and tracker together
+        shell: pwsh
+        run: ./test/windows.ps1

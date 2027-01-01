@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "description": "Automatic, private time tracking: a menu-bar tracker, a small server and a dashboard.",
+  "description": "Automatic, private time tracking: a tracker for Mac and Windows, a small server and a dashboard.",
   "type": "module",
   "engines": { "node": ">=24" },
   "scripts": {

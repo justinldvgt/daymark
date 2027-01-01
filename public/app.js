@@ -320,7 +320,7 @@ projectForm.onsubmit = async (e) => {
   add.disabled = false;
   if (!ok) return;
   projectDialog.close();
-  toast(`${name} added. To track time on it, click the clock in the menu bar and choose it under Project.`);
+  toast(`${name} added. To track time on it, click Daymark in the menu bar (Mac) or right-click it in the taskbar (Windows), then choose it under Project.`);
 };
 $('add-device').onsubmit = async (e) => {
   e.preventDefault();
