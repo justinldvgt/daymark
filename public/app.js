@@ -161,15 +161,15 @@ function drawSettings() {
       })]));
   }));
 }
-async function change(fn) {
-  $('settings-error').textContent = '';
+async function change(fn, error = $('settings-error')) {
+  error.textContent = '';
   try {
     if (await fn() === false) return false;
     await loadConfig();
     refresh();
     return true;
   } catch (e) {
-    if (e.status === 401) { $('settings').close(); showLogin(); } else $('settings-error').textContent = e.status ? e.message : "Can't reach the Daymark server. Nothing was changed.";
+    if (e.status === 401) { for (const d of document.querySelectorAll('dialog[open]')) d.close(); showLogin(); } else error.textContent = e.status ? e.message : "Can't reach the Daymark server. Nothing was changed.";
     return false;
   }
 }
@@ -182,6 +182,30 @@ $('general').onsubmit = async (e) => {
   if (await change(() => api('PUT', '/api/settings', { idleMinutes: Number(f.idleMinutes.value), goalHours: Number(f.goalHours.value), timeZone: f.timeZone.value }))) $('saved').textContent = 'Saved';
 };
 $('add-project').onsubmit = async (e) => { e.preventDefault(); const f = e.target; if (await change(() => api('POST', '/api/projects', { name: f.elements.name.value }))) f.reset(); };
+const projectDialog = $('project-dialog');
+const projectForm = projectDialog.querySelector('form');
+$('new-project').onclick = () => {
+  projectForm.reset();
+  projectForm.querySelector('.error').textContent = '';
+  projectDialog.showModal();
+  projectForm.elements.name.focus();
+};
+projectForm.querySelector('button[type=button]').onclick = () => projectDialog.close();
+let noticeTimer;
+projectForm.onsubmit = async (e) => {
+  e.preventDefault();
+  const name = projectForm.elements.name.value.trim();
+  const add = projectForm.querySelector('.primary');
+  add.disabled = true; // a double click must not submit twice
+  const ok = await change(() => api('POST', '/api/projects', { name }), projectForm.querySelector('.error'));
+  add.disabled = false;
+  if (!ok) return;
+  projectDialog.close();
+  $('project-added').textContent = `${name} is added. To track time on it, click the clock in the menu bar and choose it under Project. It can take a minute to show up there.`;
+  $('project-added').hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { $('project-added').hidden = true; }, 15e3);
+};
 $('add-device').onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target;

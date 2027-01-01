@@ -20,12 +20,15 @@
   <header>
     <h1><img src="/icon.svg" alt="" width="24" height="24">Daymark</h1>
     <div class="actions">
+      <button id="new-project" class="primary" type="button">New project</button>
       <button id="theme" type="button">Dark mode</button>
       <button id="open-settings" type="button">Settings</button>
       <button id="logout" type="button" hidden>Sign out</button>
     </div>
   </header>
   <p id="offline" class="notice" role="status" hidden>Can't reach the Daymark server. Showing the last figures; trying again shortly.</p>
+
+  <p id="project-added" class="notice" role="status" hidden></p>
 
   <main>
     <section id="welcome" class="card" hidden>
@@ -87,6 +90,14 @@
   <section><h3>Devices</h3><ul id="device-list"></ul>
     <div id="new-key" class="notice" hidden><p>Copy this key into the tracker now. It won't be shown again.</p><p><code></code> <button type="button">Copy key</button></p></div>
     <form id="add-device" class="inline"><input name="name" maxlength="40" placeholder="Device name" aria-label="Device name" required><button>Create key</button></form></section>
+</dialog>
+<dialog id="project-dialog" aria-labelledby="project-title">
+  <h2 id="project-title">New project</h2>
+  <form>
+    <label>Name <input name="name" maxlength="40" autocomplete="off" required></label>
+    <p class="error" role="alert"></p>
+    <p class="buttons"><button type="button">Cancel</button><button class="primary">Add project</button></p>
+  </form>
 </dialog>
 <div id="tip" role="tooltip" hidden></div>
 </body>
