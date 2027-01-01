@@ -52,3 +52,7 @@ file, so serverless hosts such as Vercel won't work.
 
 - There is a tracker for macOS only. Anything that can send the request in `CLAUDE.md` can report time too.
 - Reading or a call without touching the computer counts only up to the idle limit (30 minutes by default).
+
+## Licence
+
+[MIT](LICENSE)
