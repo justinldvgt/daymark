@@ -7,7 +7,7 @@ import { isDate, isTimeZone } from './time.js';
 const PUBLIC = new URL('../public/', import.meta.url);
 const FILES = {
   '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'],
-  '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'],
+  '/grid.js': ['grid.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'],
 };
 const MAX_BODY = 1024 * 1024;
 const LOGIN_DAYS = 30;

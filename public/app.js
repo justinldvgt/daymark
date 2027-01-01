@@ -1,8 +1,9 @@
-import { duration, el, hideTip, timeline, totals } from './charts.js';
+import { curve, duration, el, hideTip, hours, shade, timeline, tipOpen, weekGrid } from './charts.js';
+import { busiest, hourGrid } from './grid.js';
 
 const $ = (id) => document.getElementById(id);
 const filters = $('filters');
-const state = { range: '7', view: 'totals', config: null, report: null, live: null, request: 0 };
+const state = { range: '7', view: 'totals', config: null, report: null, live: null, request: 0, allSessions: false };
 
 class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
 async function api(method, path, body) {
@@ -24,16 +25,22 @@ const projectName = (id) => (id ? state.config.projects.find((p) => p.id === id)
 // ---- today -----------------------------------------------------------------
 function drawToday() {
   const l = state.live;
-  $('hero').textContent = duration(l.work);
-  const percent = Math.round(100 * l.work / l.goalMs);
-  $('goal-text').textContent = `${percent}% of ${l.goalMs / 3600e3}h goal${l.leisure ? `, plus ${duration(l.leisure)} leisure` : ''}`;
-  $('goal').setAttribute('aria-valuenow', Math.min(100, percent));
-  $('goal').firstElementChild.style.width = `${Math.min(100, percent)}%`;
-  $('session').className = `status${l.session ? ' on' : ''}`;
-  $('session').textContent = l.session ? `In a session for ${duration(l.session.ms)}, since ${time(l.session.start)}` : 'Not active right now';
-  const [h, m] = time(l.now).split(':').map(Number);
-  timeline($('strip'), [{ title: 'Today', segments: named(l.segments) }], { rowHeight: 36, nowMin: h * 60 + m });
+  const left = l.goalMs - l.work;
+  const goal = `${l.goalMs / 3600e3}h goal`;
+  $('today-total').textContent = `${duration(l.work)} today`;
+  $('goal-text').textContent = (left > 0 ? `${duration(left)} left of your ${goal}` : `You've reached your ${goal}`)
+    + (l.leisure ? `, plus ${duration(l.leisure)} of leisure` : '');
+  const percent = Math.min(100, Math.round(100 * l.work / l.goalMs));
+  $('goal').setAttribute('aria-valuenow', percent);
+  $('goal').firstElementChild.style.width = `${percent}%`;
+
+  const last = l.session && l.segments.at(-1);
+  $('session').className = `status${last ? ' on' : ''}`;
+  $('session').textContent = last ? `Active for ${duration(l.session.ms)}` : 'Not active right now';
+  $('session-note').textContent = !last ? 'Tracking continues when you use your computer'
+    : `Since ${time(l.session.start)}, ${last.kind === 'leisure' ? 'counting as leisure' : last.project ? `on ${projectName(last.project)}` : 'counting as work'}`;
 }
+const minuteOfDay = (ms) => { const [h, m] = time(ms).split(':').map(Number); return h * 60 + m; };
 const named = (segments) => segments.map((s) => ({ ...s, projectName: s.project ? projectName(s.project) : undefined }));
 
 // ---- report ----------------------------------------------------------------
@@ -51,46 +58,141 @@ function grouped(days) {
     ? { ...g, label: fmt(date, { month: 'short', year: '2-digit' }), title: fmt(date, { month: 'long', year: 'numeric' }) }
     : { ...g, label: fmt(date, { day: 'numeric', month: 'short' }), title: `Week of ${fmt(date, { day: 'numeric', month: 'long' })}` }) };
 }
-const table = (head, rows) => el('div', { className: 'scroll', tabIndex: 0 }, el('table', {},
+const table = (head, rows) => el('table', {},
   el('thead', {}, el('tr', {}, ...head.map((h) => el('th', { textContent: h, scope: 'col' })))),
-  el('tbody', {}, ...rows.map((r) => el('tr', {}, ...r.map((c) => el('td', { textContent: c })))))));
+  el('tbody', {}, ...rows.map((r) => el('tr', {}, ...r.map((c) => el('td', { textContent: c }))))));
 const empty = (text) => el('p', { className: 'muted', textContent: text });
+
+const span = (from, to) => {
+  const full = { day: 'numeric', month: 'short', year: 'numeric' };
+  return from === to ? fmt(from, full) : `${fmt(from, from.slice(0, 4) === to.slice(0, 4) ? { day: 'numeric', month: 'short' } : full)} to ${fmt(to, full)}`;
+};
+
+function drawStats(r) {
+  const { summary: s, previous: p } = r;
+  const stat = (label, value, now, before) => {
+    const change = before ? Math.round(100 * (now - before) / before) : 0;
+    return el('div', {}, el('dt', { textContent: label }), el('dd', { className: 'value', textContent: value }),
+      ...(before ? [el('dd', { className: 'muted', textContent: change ? `${Math.abs(change)}% ${change > 0 ? 'more' : 'less'}` : 'No change' })] : []));
+  };
+  $('stats').replaceChildren(
+    stat(filters.kind.value || filters.project.value ? 'Total' : 'Work and leisure', duration(s.total), s.total, p?.total), stat('Average active day', duration(s.average), s.average, p?.average),
+    stat('Longest session', duration(s.longest), s.longest, p?.longest), stat('Active days', `${s.activeDays} of ${s.days}`));
+  const length = Math.round((Date.parse(r.to) - Date.parse(r.from)) / 864e5) + 1;
+  $('compare').textContent = !p?.total ? ''
+    : length === 1 && r.to === today() ? 'Compared with yesterday up to this time'
+      : `Compared with ${span(addDays(r.from, -length), addDays(r.to, -length))}`;
+}
+
+function drawProjects(r) {
+  const chosen = filters.project.value;
+  const total = r.projects.reduce((n, x) => n + x.ms, 0);
+  // Without filters, projects that have no time yet are listed too, so a new one shows up.
+  const unused = activeFilters() ? [] : state.config.projects.filter((p) => !p.archived && !r.projects.some((x) => x.id === p.id)).map((p) => ({ id: p.id, ms: 0 }));
+  const focused = document.activeElement?.dataset.project;
+  const rows = [...r.projects, ...unused].map((x) => {
+    const id = x.id ?? 'none';
+    const time = el('span', { className: 'time', textContent: duration(x.ms) });
+    if (x.ms && !chosen) time.append(el('small', { textContent: `${Math.round(100 * x.ms / total)}%` }));
+    const row = el('button', { type: 'button', className: `project${x.ms ? '' : ' none'}`, title: chosen ? 'Show all projects' : 'Show only this project' },
+      el('span', {}, el('b', { textContent: projectName(x.id) }), time));
+    if (x.ms) { const fill = el('i'); fill.style.width = `${100 * x.ms / r.projects[0].ms}%`; row.append(fill); }
+    row.dataset.project = id;
+    row.setAttribute('aria-pressed', chosen === id);
+    row.onclick = () => { filters.project.value = chosen === id ? '' : id; refresh(); };
+    return row;
+  });
+  $('projects').replaceChildren(...(rows.length ? rows : [empty('No work time in this period.')]));
+  if (chosen) $('projects').append(el('button', { type: 'button', className: 'link', textContent: 'Show all projects', onclick: () => { filters.project.value = ''; refresh(); } }));
+  if (focused) [...$('projects').children].find((n) => n.dataset.project === focused)?.focus({ preventScroll: true });
+}
+
+function drawSessions(r) {
+  if (!r.sessions.length) return $('sessions').replaceChildren(empty('No sessions in this period.'));
+  const shown = state.allSessions ? r.sessions : r.sessions.slice(0, 8);
+  const nodes = [];
+  let current;
+  for (const x of shown) {
+    const date = day(x.start);
+    if (date !== current) nodes.push(el('h3', { className: 'day', textContent: current = date }));
+    const work = x.projects.length ? x.projects.map(projectName) : x.work ? ['Work'] : [];
+    const what = [...work, ...(x.leisure ? ['Leisure'] : [])].join(', ');
+    nodes.push(el('div', { className: 'session' }, el('span', { textContent: `${time(x.start)} to ${time(x.end)}` }), el('span', { textContent: what }), el('span', { textContent: duration(x.end - x.start) })));
+  }
+  if (r.sessions.length > 8) nodes.push(el('button', { type: 'button', className: 'more soft', textContent: state.allSessions ? 'Show fewer' : `Show the last ${r.sessions.length}`,
+    onclick: () => { state.allSessions = !state.allSessions; drawSessions(state.report); $('sessions').querySelector('.more').focus({ preventScroll: true }); } }));
+  $('sessions').replaceChildren(...nodes);
+}
 
 function drawReport() {
   const r = state.report;
   hideTip();
-  const { summary: s, previous: p } = r;
-  const tile = (label, value, now, before) => {
-    const change = before ? Math.round(100 * (now - before) / before) : null;
-    const delta = !p ? '' : change === null ? 'No earlier data to compare'
-      : change === 0 ? 'Same as the period before' : `${change > 0 ? '↑' : '↓'} ${Math.abs(change)}% on the period before`;
-    return el('div', {}, el('p', { className: 'label', textContent: label }), el('p', { className: 'value', textContent: value }), el('p', { className: 'delta', textContent: delta }));
-  };
-  $('tiles').replaceChildren(
-    tile('Total', duration(s.total), s.total, p?.total), tile('Average per active day', duration(s.average), s.average, p?.average),
-    tile('Active days', `${s.activeDays} of ${s.days}`, s.activeDays, p?.activeDays), tile('Longest session', duration(s.longest), s.longest, p?.longest));
+  drawStats(r);
+  drawProjects(r);
+  drawSessions(r);
 
   const { unit, bars } = grouped(r.days);
-  const kind = filters.kind.value;
-  for (const b of $('view').children) b.setAttribute('aria-pressed', b.dataset.v === state.view);
-  const recent = r.days.slice(-31);
-  $('chart-title').textContent = state.view === 'timeline' ? 'When you were active' : `Hours per ${unit}`;
-  $('chart-note').textContent = `${fmt(r.from, { day: 'numeric', month: 'short', year: 'numeric' })} to ${fmt(r.to, { day: 'numeric', month: 'short', year: 'numeric' })}`
-    + (state.view === 'timeline' && recent.length < r.days.length ? ', latest 31 days shown' : '');
-  $('legend').hidden = state.view === 'table';
-  const box = $('chart');
-  if (!r.days.length) box.replaceChildren(empty('No days match these filters.'));
-  else if (state.view === 'totals') totals(box, bars, unit === 'day' && kind !== 'leisure' ? state.config.settings.goalHours * 3600e3 : null);
-  else if (state.view === 'timeline') timeline(box, recent.reverse().map((d) => ({ label: fmt(d.date, { weekday: 'short', day: 'numeric' }), title: fmt(d.date, { weekday: 'long', day: 'numeric', month: 'long' }), segments: named(d.segments) })));
-  else box.replaceChildren(table([unit[0].toUpperCase() + unit.slice(1), 'Work', 'Leisure', 'Total'], bars.toReversed().map((b) => [b.title, duration(b.work), duration(b.leisure), duration(b.work + b.leisure)])));
+  const leisure = filters.kind.value === 'leisure';
+  const kind = leisure ? 'leisure' : 'work';
+  const project = filters.project.value;
+  const now = today();
+  const period = r.from === r.to ? (r.to === now ? 'today' : `on ${span(r.from, r.to)}`) : state.range === 'all' ? 'all time' : state.range === 'custom' ? span(r.from, r.to) : `last ${state.range} days`;
+  const what = leisure ? 'Leisure' : project && project !== 'none' ? projectName(project) : project ? 'Work without a project' : 'Work';
+  $('hero-title').textContent = `${what}${period === 'today' || period.startsWith('on ') ? ' ' : ', '}${period}`;
+  $('hero').textContent = duration(r.days.reduce((n, d) => n + d[kind], 0));
 
-  const top = r.projects[0]?.ms;
-  $('projects').replaceChildren(...(r.projects.length ? r.projects.map((x) => {
-    const fill = el('i'); fill.style.width = `${100 * x.ms / top}%`;
-    return el('div', { className: 'bar' }, el('p', {}, el('span', { textContent: projectName(x.id) }), el('span', { textContent: duration(x.ms) })), fill);
-  }) : [empty('No work time in this period.')]));
-  $('sessions').replaceChildren(r.sessions.length ? table(['Day', 'Time', 'Length'],
-    r.sessions.map((x) => [day(x.start), `${time(x.start)} to ${time(x.end)}`, duration(x.end - x.start)])) : empty('No sessions in this period.'));
+  // One day has no curve, so it is shown as a timeline.
+  const single = r.from === r.to;
+  const view = single && state.view === 'totals' ? 'timeline' : state.view;
+  for (const b of $('view').children) { b.hidden = single && b.dataset.v === 'totals'; b.setAttribute('aria-pressed', b.dataset.v === view); }
+  const recent = r.days.slice(-31);
+  $('chart-title').textContent = view === 'timeline' ? (recent.length < r.days.length ? 'Latest 31 days' : 'Active times') : `Hours per ${unit}`;
+  for (const k of document.querySelectorAll('.key')) k.hidden = view === 'table';
+  const box = $('chart');
+  const spoken = (d) => fmt(d.date, { weekday: 'long', day: 'numeric', month: 'long' });
+  if (!r.days.length) box.replaceChildren(empty('No days match these filters.'));
+  else if (view === 'totals') curve(box, bars, { goalMs: unit === 'day' && !leisure ? state.config.settings.goalHours * 3600e3 : null,
+    kinds: filters.kind.value ? [kind] : project ? ['work'] : ['work', 'leisure'], current: r.days.at(-1).date === now });
+  else if (view === 'timeline' && single) {
+    const { segments } = r.days[0];
+    const nowMin = r.to === now ? minuteOfDay(state.live.now) : undefined;
+    timeline(box, [{ title: period === 'today' ? 'Today' : spoken(r.days[0]), segments: named(segments) }], { rowHeight: 56, barHeight: 36, nowMin,
+      span: hours(segments, nowMin === undefined ? [480, 1080] : [Math.min(480, nowMin), Math.max(1080, Math.min(1440, nowMin + 30))]) });
+  } else if (view === 'timeline') timeline(box, recent.reverse().map((d) => ({ label: fmt(d.date, { weekday: 'short', day: 'numeric' }), title: spoken(d), segments: named(d.segments) })),
+    { span: hours(recent.flatMap((d) => d.segments), undefined, 3) });
+  else box.replaceChildren(table([unit[0].toUpperCase() + unit.slice(1), 'Work', 'Leisure', 'Total'], bars.toReversed().map((b) => [b.title, duration(b.work), duration(b.leisure), duration(b.work + b.leisure)])));
+  // For a single day both would only repeat what is already on the page.
+  $('today-total').hidden = period === 'today' && !leisure && !activeFilters();
+  $('week-panel').hidden = single;
+  if (!single) drawWeek(r, kind, now);
+}
+
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+function drawWeek(r, kind, now) {
+  const grid = hourGrid(r.days, kind, now, minuteOfDay(state.live.now));
+  const top = busiest(grid);
+  const clock = (h) => `${String(h).padStart(2, '0')}:00`;
+  $('week-title').textContent = kind === 'leisure' ? 'When you have leisure time' : 'When you work';
+  $('week-scale').hidden = !top;
+  const note = top ? `Busiest: ${WEEKDAYS[top.row]}, ${clock(top.hour)} to ${clock(top.hour + 1)}, ${duration(top.minutes * 60e3)} on average` : '';
+  $('week-note').textContent = note;
+  if (!top) return $('week').replaceChildren(empty(`No ${kind === 'leisure' ? 'leisure' : 'work'} time in this period.`));
+  const used = Array.from({ length: 24 }, (_, h) => h).filter((h) => grid.some((row) => row[h] >= 0.5));
+  const rows = WEEKDAYS.map((title, i) => ({ title, label: title.slice(0, 3), minutes: grid[i] }))
+    .filter((_, i) => !filters.days.value || (i > 4) === (filters.days.value === 'weekend'));
+  weekGrid($('week'), rows, [Math.min(8, used[0] ?? 8), Math.max(18, (used.at(-1) ?? 0) + 1)], `Average ${kind} time per weekday and hour. ${note}`);
+}
+
+const FILTERS = ['kind', 'days', 'project', 'device'];
+const activeFilters = () => FILTERS.filter((k) => filters[k].value).length;
+function drawFilters() {
+  const n = activeFilters();
+  for (const b of $('range').children) b.setAttribute('aria-pressed', b.dataset.v === state.range);
+  $('custom').hidden = state.range !== 'custom';
+  $('custom-error').textContent = state.range === 'custom' && filters.from.value > filters.to.value && filters.to.value ? 'The start date is after the end date.' : '';
+  $('filter-toggle').textContent = n ? `Filter (${n} on)` : 'Filter';
+  $('filter-toggle').setAttribute('aria-expanded', !$('filter-row').hidden);
+  $('clear-filters').disabled = !n;
 }
 
 function query() {
@@ -101,22 +203,23 @@ function query() {
     if (!from.value || !to.value || from.value > to.value) return null;
     q.set('from', from.value); q.set('to', to.value);
   } else { q.set('from', state.range === 'all' ? 'all' : addDays(now, 1 - Number(state.range))); q.set('to', now); }
-  for (const k of ['kind', 'days', 'project', 'device']) if (filters[k].value) q.set(k, filters[k].value);
+  for (const k of FILTERS) if (filters[k].value) q.set(k, filters[k].value);
   return q;
 }
 
-async function refresh() {
-  for (const b of $('range').children) b.setAttribute('aria-pressed', b.dataset.v === state.range);
-  $('custom').hidden = state.range !== 'custom';
+/** quiet: an automatic update, which must not disturb someone reading. */
+async function refresh(quiet = false) {
+  drawFilters();
   const q = query();
   const request = ++state.request;
-  $('report').classList.add('loading');
+  if (!quiet && state.report) $('report').classList.add('loading');
   try {
     const [live, report] = await Promise.all([api('GET', '/api/live'), q && api('GET', `/api/report?${q}`)]);
     if (request !== state.request) return; // a newer filter choice is on its way
     state.live = live;
     if (report) state.report = report;
     $('offline').hidden = true;
+    if (quiet && tipOpen()) return;
     drawToday();
     if (state.report) drawReport();
   } catch (e) {
@@ -133,9 +236,11 @@ async function loadConfig() {
   const c = state.config = await api('GET', '/api/config');
   options(filters.project, [['', 'All projects'], ['none', 'No project']], c.projects.map((p) => [p.id, p.archived ? `${p.name} (archived)` : p.name]));
   options(filters.device, [['', 'All devices']], c.devices.map((d) => [d.id, d.name]));
-  filters.project.hidden = !c.projects.length;
-  filters.device.hidden = c.devices.length < 2;
-  $('welcome').hidden = c.devices.length > 0;
+  filters.project.parentElement.hidden = !c.projects.length;
+  filters.device.parentElement.hidden = c.devices.length < 2;
+  const fresh = !c.devices.length;
+  $('welcome').hidden = !fresh;
+  $('report').hidden = fresh;
   $('logout').hidden = !c.password;
   drawSettings();
 }
@@ -144,27 +249,35 @@ async function loadConfig() {
 function drawSettings() {
   const c = state.config;
   for (const [k, v] of Object.entries(c.settings)) $('general')[k].value = v;
-  const button = (text, fn) => el('button', { type: 'button', className: 'link', textContent: text, onclick: () => change(fn) });
-  const rename = (path, name) => button('Rename', async () => {
-    const next = prompt('New name', name);
-    if (next === null || next.trim() === name) return false;
-    await api('PATCH', path, { name: next });
+  const button = (text, onclick, className = 'link') => el('button', { type: 'button', className, textContent: text, onclick });
+  const act = (text, fn) => button(text, () => change(fn));
+  // Renaming and confirming happen in the row itself.
+  const rename = (path, name) => button('Rename', (e) => {
+    const input = el('input', { value: name, maxLength: 40, required: true, ariaLabel: `New name for ${name}` });
+    const form = el('form', {}, input, el('button', { className: 'primary', textContent: 'Save' }), button('Cancel', drawSettings, ''));
+    form.onsubmit = (ev) => { ev.preventDefault(); change(() => api('PATCH', path, { name: input.value })); };
+    form.onkeydown = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); drawSettings(); } };
+    e.target.closest('li').replaceChildren(form);
+    input.select();
   });
   $('project-list').replaceChildren(...c.projects.map((p) => el('li', {}, el('span', { textContent: p.archived ? `${p.name} (archived)` : p.name }),
-    rename(`/api/projects/${p.id}`, p.name), button(p.archived ? 'Restore' : 'Archive', () => api('PATCH', `/api/projects/${p.id}`, { archived: !p.archived })))));
+    rename(`/api/projects/${p.id}`, p.name), act(p.archived ? 'Restore' : 'Archive', () => api('PATCH', `/api/projects/${p.id}`, { archived: !p.archived })))));
   $('device-list').replaceChildren(...c.devices.map((d) => {
     const note = d.revokedAt ? 'Key revoked' : d.lastSeenAt ? `Last seen ${day(d.lastSeenAt)}, ${time(d.lastSeenAt)}` : 'Not connected yet';
-    return el('li', {}, el('span', {}, d.name, el('br'), el('small', { className: 'muted', textContent: note })), rename(`/api/devices/${d.id}`, d.name),
-      ...(d.revokedAt ? [] : [button('Revoke key', async () => {
-        if (!confirm(`Revoke the key for ${d.name}? Its tracker stops reporting. Recorded time stays.`)) return false;
-        await api('DELETE', `/api/devices/${d.id}`);
-      })]));
+    const revoke = button('Revoke key', (e) => {
+      const li = e.target.closest('li');
+      li.className = 'ask';
+      li.replaceChildren(el('span', { textContent: `Revoke the key for ${d.name}? Its tracker stops reporting. Recorded time stays.` }),
+        button('Revoke key', () => change(() => api('DELETE', `/api/devices/${d.id}`)), 'danger'), button('Keep it', drawSettings, ''));
+      li.lastElementChild.focus();
+    }, 'link remove');
+    return el('li', {}, el('span', {}, d.name, el('small', { className: 'muted', textContent: note })), rename(`/api/devices/${d.id}`, d.name), ...(d.revokedAt ? [] : [revoke]));
   }));
 }
 async function change(fn, error = $('settings-error')) {
   error.textContent = '';
   try {
-    if (await fn() === false) return false;
+    await fn();
     await loadConfig();
     refresh();
     return true;
@@ -191,7 +304,13 @@ $('new-project').onclick = () => {
   projectForm.elements.name.focus();
 };
 projectForm.querySelector('button[type=button]').onclick = () => projectDialog.close();
-let noticeTimer;
+let toastTimer;
+function toast(text) {
+  $('toast').textContent = text;
+  $('toast').classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').classList.remove('show'), 9e3);
+}
 projectForm.onsubmit = async (e) => {
   e.preventDefault();
   const name = projectForm.elements.name.value.trim();
@@ -201,10 +320,7 @@ projectForm.onsubmit = async (e) => {
   add.disabled = false;
   if (!ok) return;
   projectDialog.close();
-  $('project-added').textContent = `${name} is added. To track time on it, click the clock in the menu bar and choose it under Project. It can take a minute to show up there.`;
-  $('project-added').hidden = false;
-  clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => { $('project-added').hidden = true; }, 15e3);
+  toast(`${name} added. To track time on it, click the clock in the menu bar and choose it under Project.`);
 };
 $('add-device').onsubmit = async (e) => {
   e.preventDefault();
@@ -234,16 +350,12 @@ $('range').onclick = (e) => {
   refresh();
 };
 $('view').onclick = (e) => { if (e.target.dataset.v) { state.view = e.target.dataset.v; if (state.report) drawReport(); } };
-filters.onchange = refresh;
+filters.onchange = () => refresh();
+$('filter-toggle').onclick = () => { $('filter-row').hidden = !$('filter-row').hidden; drawFilters(); };
+$('clear-filters').onclick = () => { for (const k of FILTERS) filters[k].value = ''; $('filter-toggle').focus(); refresh(); };
 filters.onsubmit = (e) => e.preventDefault();
 
-const root = document.documentElement;
-const isDark = () => (root.dataset.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
-const themeLabel = () => { $('theme').textContent = isDark() ? 'Light mode' : 'Dark mode'; };
-if (localStorage.theme) root.dataset.theme = localStorage.theme;
-$('theme').onclick = () => { localStorage.theme = root.dataset.theme = isDark() ? 'light' : 'dark'; themeLabel(); };
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeLabel);
-themeLabel();
+[...$('week-scale').children].forEach((n, i) => { n.style.opacity = shade(i); });
 
 let width = innerWidth;
 addEventListener('resize', () => { if (innerWidth !== width && state.live) { width = innerWidth; drawToday(); if (state.report) drawReport(); } });
@@ -268,6 +380,6 @@ async function start() {
   $('app').hidden = false;
   await refresh();
 }
-setInterval(() => { if (!document.hidden && !$('app').hidden && state.config) refresh(); }, 30e3);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('app').hidden && state.config) refresh(); });
+setInterval(() => { if (!document.hidden && !$('app').hidden && state.config) refresh(true); }, 30e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('app').hidden && state.config) refresh(true); });
 start();

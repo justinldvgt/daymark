@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { busiest, hourGrid } from '../public/grid.js';
 import test from 'node:test';
 import { buildSlices, dailyTotals, findSessions, joinSessions, summarise } from '../src/core.js';
 import { addDays, dayStart, isDate, localDate } from '../src/time.js';
@@ -73,4 +74,21 @@ test('days are 23 and 25 hours long when clocks change', () => {
 test('dates are validated', () => {
   assert.ok(isDate('2028-02-29'));
   for (const d of ['2027-02-29', '2027-13-01', 'x', null]) assert.ok(!isDate(d));
+});
+
+test('the week grid averages each hour over the days that had it', () => {
+  const at = (from, to, kind = 'work') => ({ startMin: from * 60, endMin: to * 60, kind });
+  const days = [
+    { date: '2026-06-08', segments: [] }, // Monday before tracking began: not counted
+    { date: '2026-06-15', segments: [at(9, 10.5), at(20, 21, 'leisure')] },
+    { date: '2026-06-22', segments: [at(9.5, 10)] }, // today, at 10:30
+  ];
+  const grid = hourGrid(days, 'work', '2026-06-22', 630);
+  assert.equal(grid[0][9], 45);
+  assert.equal(grid[0][10], 15);
+  assert.equal(grid[0][11], 0); // today has not got there yet, so only the 15th counts
+  assert.equal(grid[0][20], 0);
+  assert.equal(grid[1][9], null);
+  assert.deepEqual(busiest(grid), { row: 0, hour: 9, minutes: 45 });
+  assert.equal(busiest(hourGrid([], 'work', '2026-06-22', 630)), null);
 });

@@ -31,6 +31,7 @@ function showTip(target, title, rows, x, y) {
   tip.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, py - h - 10 < 8 ? py + 14 : py - h - 10))}px`;
 }
 export const hideTip = () => { tip.hidden = true; };
+export const tipOpen = () => !tip.hidden;
 addEventListener('scroll', hideTip, { passive: true });
 function hover(node, title, rows) {
   node.setAttribute('tabindex', 0);
@@ -42,64 +43,117 @@ function hover(node, title, rows) {
   return node;
 }
 
-// Rounded at the data end, square at the baseline.
-const column = (x, y, w, h, round) => {
-  const r = round ? Math.min(4, h, w / 2) : 0;
-  return `M${x},${y + h}V${y + r}q0,${-r} ${r},${-r}H${x + w - r}q${r},0 ${r},${r}V${y + h}Z`;
-};
-
-/** bars: [{ label, title, work, leisure }]; goalMs draws the daily goal line. */
-export function totals(box, bars, goalMs) {
-  const W = Math.max(300, box.clientWidth), H = 260, left = 38, top = 16, bottom = 26;
-  const max = Math.max(3600e3, ...bars.map((b) => b.work + b.leisure), goalMs ?? 0);
-  const step = [1, 2, 3, 4, 6, 8, 10, 12, 20, 24, 40, 50, 80, 100, 200, 400].find((s) => max / 3600e3 / s <= 5) ?? 1000;
+/**
+ * points: [{ label, title, work, leisure }]; goalMs draws the daily goal line.
+ * kinds: which lines to draw. current: the last point is still growing.
+ */
+export function curve(box, points, { goalMs, kinds = ['work', 'leisure'], current = false } = {}) {
+  const W = Math.max(300, box.clientWidth), H = 260, left = 38, right = 14, top = 18, bottom = 28;
+  const max = Math.max(3600e3, ...points.flatMap((p) => kinds.map((k) => p[k])), goalMs ?? 0);
+  const step = [1, 2, 3, 4, 6, 8, 10, 12, 20, 24, 40, 50, 80, 100, 200, 400].find((s) => max / 3600e3 / s <= 4) ?? 1000;
   const ceiling = Math.ceil(max / 3600e3 / step) * step * 3600e3;
-  const plot = H - top - bottom;
-  const y = (ms) => top + plot * (1 - ms / ceiling);
+  const base = H - bottom;
+  const y = (ms) => top + (base - top) * (1 - ms / ceiling);
+  const slot = (W - left - right) / points.length;
+  const x = (i) => left + slot * (i + 0.5);
   const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, height: H });
   for (let h = 0; h * 3600e3 <= ceiling; h += step) {
     s.append(svg('line', { x1: left, x2: W, y1: y(h * 3600e3), y2: y(h * 3600e3), class: h ? 'grid' : 'axis' }),
       svg('text', { x: left - 8, y: y(h * 3600e3) + 4, 'text-anchor': 'end' }, `${h}h`));
   }
-  const slot = (W - left) / bars.length;
-  const w = Math.max(1, Math.min(24, slot * 0.62));
-  const every = Math.ceil(bars.length / Math.max(1, Math.floor((W - left) / 58)));
-  const hits = [];
-  bars.forEach((b, i) => {
-    const x = left + slot * i + (slot - w) / 2;
-    const both = b.work > 0 && b.leisure > 0;
-    const base = y(0), wh = base - y(b.work), lh = base - y(b.leisure);
-    if (b.work) s.append(svg('path', { d: column(x, base - wh, w, wh, !both), class: 'work' }));
-    if (b.leisure) { const gap = both ? Math.min(2, lh - 0.5) : 0; s.append(svg('path', { d: column(x, base - wh - lh, w, Math.max(0.5, lh - gap), true), class: 'leisure' })); }
-    if (i % every === 0) s.append(svg('text', { x: x + w / 2, y: H - 6, 'text-anchor': 'middle' }, b.label));
-    hits.push(hover(svg('rect', { x: left + slot * i, y: top, width: slot, height: plot, class: 'hit' }), b.title,
-      [['work', duration(b.work), 'Work'], ['leisure', duration(b.leisure), 'Leisure']]));
-  });
   if (goalMs) s.append(svg('line', { x1: left, x2: W, y1: y(goalMs), y2: y(goalMs), class: 'target' }),
     svg('text', { x: W, y: y(goalMs) - 6, 'text-anchor': 'end' }, `Work goal ${goalMs / 3600e3}h`));
-  s.append(...hits);
+  const every = Math.ceil(points.length / Math.max(1, Math.floor((W - left) / 58)));
+  const last = points.length - 1;
+  for (const kind of [...kinds].reverse()) { // work on top
+    if (kind === 'leisure' && kinds.length > 1 && !points.some((p) => p.leisure)) continue;
+    // Level at every point, so the line never swings past the real values.
+    const line = points.map((p, i) => {
+      if (!i) return `M${x(0)},${y(p[kind])}`;
+      const mid = (x(i - 1) + x(i)) / 2;
+      return `C${mid},${y(points[i - 1][kind])} ${mid},${y(p[kind])} ${x(i)},${y(p[kind])}`;
+    }).join('');
+    if (kind === 'work') s.append(svg('path', { d: `${line}V${base}H${x(0)}Z`, class: 'area' }));
+    s.append(svg('path', { d: line, class: `curve ${kind === 'leisure' ? 'leisure' : ''}` }));
+    points.forEach((p, i) => {
+      if (points.length <= 31 || i === last) s.append(svg('circle', { cx: x(i), cy: y(p[kind]), r: points.length > 14 && i !== last ? 3 : 4.5,
+        class: `point ${kind === 'leisure' ? 'leisure' : i === last && current ? 'last' : ''}` }));
+    });
+  }
+  points.forEach((p, i) => {
+    if ((last - i) % every === 0) s.append(svg('text', { x: x(i), y: H - 6, 'text-anchor': 'middle' }, p.label));
+  });
+  points.forEach((p, i) => s.append(hover(svg('rect', { x: left + slot * i, y: top, width: slot, height: base - top, class: 'hit' }), p.title,
+    kinds.map((k) => [k, duration(p[k]), KIND[k]]))));
   box.replaceChildren(s);
 }
 
-/** rows: [{ label, title, segments }], midnight to midnight. */
-export function timeline(box, rows, { rowHeight = 24, nowMin } = {}) {
-  const W = Math.max(300, box.clientWidth), left = rows.some((r) => r.label) ? 70 : 0;
-  const H = rows.length * rowHeight + 22, bar = Math.min(16, rowHeight - 8);
-  const x = (min) => left + (W - left) * min / 1440;
-  const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, height: H });
-  for (let h = 0; h <= 24; h += W < 560 ? 6 : 3)
-    s.append(svg('line', { x1: x(h * 60), x2: x(h * 60), y1: 0, y2: H - 22, class: 'grid' }),
-      svg('text', { x: x(h * 60), y: H - 5, 'text-anchor': h === 0 ? 'start' : h === 24 ? 'end' : 'middle' }, `${String(h).padStart(2, '0')}:00`));
+/** Five steps from quiet to full; an hour barely used stays visible. */
+export const shade = (level) => [0.2, 0.38, 0.56, 0.77, 1][level];
+
+/** rows: [{ label, title, minutes: 24 averages or null }]; span: [from, to] hours. */
+export function weekGrid(box, rows, [from, to], summary) {
+  const W = Math.max(280, box.clientWidth), left = 40, rowHeight = 27, gap = W < 500 ? 2 : 4;
+  const base = rows.length * rowHeight, H = base + 20;
+  const slot = (W - left + gap) / (to - from);
+  const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': summary });
+  const clockHour = (h) => `${String(h).padStart(2, '0')}:00`;
+  const every = [1, 2, 3, 4, 6].find((n) => slot * n >= 52) ?? 6;
+  for (let h = from; h < to; h++) if ((h - from) % every === 0) s.append(svg('text', { x: left + (h - from) * slot, y: H - 3 }, clockHour(h)));
   rows.forEach((r, i) => {
-    const cy = i * rowHeight + rowHeight / 2;
+    s.append(svg('text', { x: 0, y: i * rowHeight + 16 }, r.label));
+    for (let h = from; h < to; h++) {
+      const m = r.minutes[h];
+      const used = m >= 0.5;
+      const cell = svg('rect', { x: left + (h - from) * slot, y: i * rowHeight, width: slot - gap, height: rowHeight - gap, rx: 4, class: used ? 'cell' : 'cell none' });
+      if (used) cell.style.opacity = shade(Math.min(4, Math.floor(m / 12)));
+      const show = (e) => {
+        cell.classList.add('over');
+        showTip(cell, `${r.title}, ${clockHour(h)} to ${clockHour(h + 1)}`, [[null, m === null ? 'No data yet' : duration(m * 60e3), m === null ? '' : 'on average']], e.clientX, e.clientY);
+      };
+      cell.addEventListener('pointermove', show);
+      cell.addEventListener('pointerleave', () => { cell.classList.remove('over'); hideTip(); });
+      s.append(cell);
+    }
+  });
+  box.replaceChildren(s);
+}
+
+/** Whole hours around the given segments, in steps that suit the axis. */
+export function hours(segments, least = [1440, 0], step = 1) {
+  const from = Math.min(least[0], ...segments.map((g) => g.startMin));
+  const to = Math.max(least[1], ...segments.map((g) => g.endMin));
+  const unit = step * 60;
+  return from < to ? [Math.floor(from / unit) * unit, Math.min(1440, Math.ceil(to / unit) * unit)] : [0, 1440];
+}
+
+/** rows: [{ label, title, segments }]; span: [from, to] in minutes of the day. */
+export function timeline(box, rows, { rowHeight = 24, barHeight = 14, span = [0, 1440], nowMin } = {}) {
+  const W = Math.max(280, box.clientWidth), left = rows.some((r) => r.label) ? 70 : 0;
+  const head = nowMin === undefined ? 0 : 20;
+  const base = head + rows.length * rowHeight, H = base + 22;
+  const x = (min) => left + (W - left) * (min - span[0]) / (span[1] - span[0]);
+  const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, height: H });
+  const step = [1, 2, 3, 4, 6].find((n) => (W - left) * n * 60 / (span[1] - span[0]) >= 76) ?? 6;
+  for (let h = Math.ceil(span[0] / 60 / step) * step; h * 60 <= span[1]; h += step) {
+    const at = x(h * 60);
+    s.append(svg('line', { x1: at, x2: at, y1: head, y2: base, class: 'grid' }),
+      svg('text', { x: at, y: H - 5, 'text-anchor': at < left + 20 ? 'start' : at > W - 20 ? 'end' : 'middle' }, `${String(h).padStart(2, '0')}:00`));
+  }
+  rows.forEach((r, i) => {
+    const cy = head + i * rowHeight + rowHeight / 2;
     if (r.label) s.append(svg('text', { x: 0, y: cy + 4 }, r.label));
     for (const g of r.segments) {
       const w = Math.max(1.5, x(g.endMin) - x(g.startMin) - 1);
-      s.append(svg('rect', { x: x(g.startMin), y: cy - bar / 2, width: w, height: bar, rx: Math.min(3, w / 2), class: g.kind }));
+      s.append(svg('rect', { x: x(g.startMin), y: cy - barHeight / 2, width: w, height: barHeight, rx: Math.min(4, w / 2), class: g.kind }));
       s.append(hover(svg('rect', { x: x(g.startMin) - 1, y: cy - rowHeight / 2, width: w + 2, height: rowHeight, class: 'hit' }), r.title,
         [[g.kind, `${clock(g.startMin)} to ${g.endMin === 1440 ? '24:00' : clock(g.endMin)}`, g.projectName ?? KIND[g.kind]], [null, duration(g.end - g.start), 'Duration']]));
     }
   });
-  if (nowMin !== undefined) s.append(svg('line', { x1: x(nowMin), x2: x(nowMin), y1: 0, y2: H - 22, class: 'axis', 'stroke-width': 2 }));
+  if (nowMin !== undefined) {
+    const at = x(nowMin);
+    s.append(svg('line', { x1: at, x2: at, y1: head - 2, y2: base, class: 'nowline' }),
+      svg('text', { x: at, y: 12, class: 'strong', 'text-anchor': at < 30 ? 'start' : at > W - 30 ? 'end' : 'middle' }, clock(nowMin)));
+  }
   box.replaceChildren(s);
 }

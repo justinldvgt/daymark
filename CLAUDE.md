@@ -15,7 +15,7 @@ Automatic time tracking: macOS menu-bar tracker -> Node server with SQLite -> da
 - `src/core.js` - pure calculation: events -> sessions -> labelled slices. The heart of the app.
 - `src/time.js` - time zone and calendar helpers
 - `src/reports.js` - what the dashboard asks for; `src/store.js` - SQLite; `src/server.js` - HTTP and access control
-- `public/` - dashboard, plain HTML/CSS/JS with no build step; `charts.js` draws the SVG
+- `public/` - dashboard, plain HTML/CSS/JS with no build step; `charts.js` draws the SVG, `grid.js` calculates the average week
 - `tracker/Sources/TrackerCore` - testable logic; `tracker/Sources/Daymark` - the menu-bar app
 
 ## Rules
@@ -28,6 +28,7 @@ Automatic time tracking: macOS menu-bar tracker -> Node server with SQLite -> da
 - Time on several devices at once counts once (`flatten` in `core.js`).
 - Day boundaries follow the `timeZone` setting, including 23- and 25-hour days. Never use fixed 24-hour arithmetic for dates.
 - Without a password the server accepts only localhost. Keep the Host check and the JSON-only check; they block other websites.
+- The dashboard is dark only. Onyx black is the base. Indigo (`--work`) means work or selected, for shapes only since it is too dark for text; grey means leisure. Mint (`--action`) is the highlight, only for actions and for what is happening now: solid (`.primary`) to create or save, text or outline (`.soft`, `.link`) for lighter actions, and none on Cancel or Close; red (`.danger`) for ones that take something away.
 - Put user text into the page with `textContent`, never `innerHTML`.
 - Don't copy code from andreasknoor/worktracker. It has no licence.
 

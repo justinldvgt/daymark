@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Daymark</title>
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body>
-<form id="login" class="card" hidden>
+<form id="login" class="panel" hidden>
   <h1>Daymark</h1>
   <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
   <p class="error" role="alert"></p>
@@ -21,75 +22,87 @@
     <h1><img src="/icon.svg" alt="" width="24" height="24">Daymark</h1>
     <div class="actions">
       <button id="new-project" class="primary" type="button">New project</button>
-      <button id="theme" type="button">Dark mode</button>
-      <button id="open-settings" type="button">Settings</button>
+      <button id="open-settings" class="soft" type="button">Settings</button>
       <button id="logout" type="button" hidden>Sign out</button>
     </div>
   </header>
-  <p id="offline" class="notice" role="status" hidden>Can't reach the Daymark server. Showing the last figures; trying again shortly.</p>
-
-  <p id="project-added" class="notice" role="status" hidden></p>
+  <p id="offline" class="notice" role="status" hidden>Can't reach the Daymark server. These are the last figures; trying again shortly.</p>
 
   <main>
-    <section id="welcome" class="card" hidden>
+    <section id="welcome" class="panel" hidden>
       <h2>Connect your first computer</h2>
       <p>Daymark fills in by itself once the tracker runs in your menu bar. Create a key for this computer, then paste it into the tracker.</p>
       <button id="welcome-add" class="primary" type="button">Create a device key</button>
     </section>
 
-    <section id="today" class="card" aria-label="Today">
-      <div class="today-head">
-        <div><p class="label">Work today</p><p class="hero" id="hero"></p></div>
-        <div class="today-side"><p id="session" class="status"></p><p id="goal-text" class="muted"></p></div>
-      </div>
-      <div id="goal" class="meter" role="progressbar" aria-label="Daily goal" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-      <div id="strip"></div>
-    </section>
-
-    <form id="filters" aria-label="Filters">
-      <div class="seg" role="group" aria-label="Date range" id="range">
-        <button type="button" data-v="1">Today</button><button type="button" data-v="7">7 days</button><button type="button" data-v="30">30 days</button><button type="button" data-v="90">90 days</button><button type="button" data-v="all">All time</button><button type="button" data-v="custom">Custom</button>
-      </div>
-      <span id="custom" hidden><input type="date" name="from" aria-label="From"> to <input type="date" name="to" aria-label="To"></span>
-      <select name="kind" aria-label="Work or leisure"><option value="">Work and leisure</option><option value="work">Work only</option><option value="leisure">Leisure only</option></select>
-      <select name="days" aria-label="Days"><option value="">All days</option><option value="weekday">Weekdays</option><option value="weekend">Weekends</option></select>
-      <select name="project" aria-label="Project"></select>
-      <select name="device" aria-label="Device"></select>
-    </form>
-
     <div id="report">
-      <section id="tiles" aria-label="Summary"></section>
-      <section class="card">
-        <div class="card-head">
-          <div><h2 id="chart-title"></h2><p class="muted" id="chart-note"></p></div>
-          <div class="seg" role="group" aria-label="View" id="view"><button type="button" data-v="totals">Totals</button><button type="button" data-v="timeline">Timeline</button><button type="button" data-v="table">Table</button></div>
+      <form id="filters" aria-label="Period and filters">
+        <div class="toolbar">
+          <div class="seg" role="group" aria-label="Period" id="range">
+            <button type="button" data-v="1">Today</button><button type="button" data-v="7">7 days</button><button type="button" data-v="30">30 days</button><button type="button" data-v="90">90 days</button><button type="button" data-v="all">All time</button><button type="button" data-v="custom">Custom</button>
+          </div>
+          <button type="button" class="soft" id="filter-toggle" aria-expanded="false" aria-controls="filter-row">Filter</button>
         </div>
-        <p class="legend" id="legend"><span><i class="work"></i>Work</span><span><i class="leisure"></i>Leisure</span></p>
+        <div id="custom" class="fields" hidden>
+          <label>From <input type="date" name="from"></label><label>To <input type="date" name="to"></label>
+          <p class="error" id="custom-error" role="alert"></p>
+        </div>
+        <div id="filter-row" class="fields" hidden>
+          <label>Show <select name="kind"><option value="">Everything</option><option value="work">Work only</option><option value="leisure">Leisure only</option></select></label>
+          <label>Days <select name="days"><option value="">All days</option><option value="weekday">Weekdays</option><option value="weekend">Weekends</option></select></label>
+          <label>Project <select name="project"></select></label>
+          <label>Device <select name="device"></select></label>
+          <button type="button" class="soft" id="clear-filters">Clear filters</button>
+        </div>
+      </form>
+
+      <section aria-labelledby="hero-title">
+        <div class="overview">
+          <div><h2 id="hero-title"></h2><p class="hero" id="hero"></p></div>
+          <div class="now">
+            <p id="today-total"></p>
+            <div class="goal"><div id="goal" class="meter" role="progressbar" aria-label="Daily goal" aria-valuemin="0" aria-valuemax="100"><i></i></div><p id="goal-text" class="muted"></p></div>
+            <p id="session" class="status"></p><p id="session-note" class="muted"></p>
+          </div>
+        </div>
+        <div class="chart-head">
+          <p class="legend"><span id="chart-title"></span><span class="key"><i class="work"></i>Work</span><span class="key"><i class="leisure"></i>Leisure</span></p>
+          <div class="seg" role="group" aria-label="View" id="view"><button type="button" data-v="totals">Curve</button><button type="button" data-v="timeline">Timeline</button><button type="button" data-v="table">Table</button></div>
+        </div>
         <div id="chart"></div>
+        <dl id="stats"></dl>
+        <p class="muted" id="compare"></p>
       </section>
+
+      <section class="panel" id="week-panel" aria-labelledby="week-title">
+        <div class="week-head"><div><h2 id="week-title">When you work</h2><p class="muted" id="week-note"></p></div>
+          <p class="scale" id="week-scale" aria-hidden="true">Less<i></i><i></i><i></i><i></i><i></i>More</p></div>
+        <div id="week"></div>
+      </section>
+
       <div class="columns">
-        <section class="card"><h2>Work by project</h2><div id="projects"></div></section>
-        <section class="card"><h2>Recent sessions</h2><div id="sessions"></div></section>
+        <section aria-labelledby="projects-title"><h2 id="projects-title">Work by project</h2><div id="projects"></div></section>
+        <section aria-labelledby="sessions-title"><h2 id="sessions-title">Sessions</h2><div id="sessions"></div></section>
       </div>
     </div>
   </main>
 </div>
 
 <dialog id="settings" aria-labelledby="settings-title">
-  <div class="card-head"><h2 id="settings-title">Settings</h2><button type="button" id="close-settings">Close</button></div>
+  <div class="dialog-head"><h2 id="settings-title">Settings</h2><button type="button" id="close-settings">Close</button></div>
   <p class="error" role="alert" id="settings-error"></p>
   <form id="general">
-    <label>End a session after <span><input type="number" name="idleMinutes" min="2" max="240" required> minutes without input</span></label>
-    <p class="muted">Shorter pauses count as time. Changing this recalculates your history.</p>
-    <label>Daily work goal <span><input type="number" name="goalHours" min="0.5" max="24" step="0.5" required> hours</span></label>
-    <label>Time zone <input name="timeZone" list="zones" required></label><datalist id="zones"></datalist>
-    <button class="primary">Save changes</button> <span id="saved" role="status" class="muted"></span>
+    <label class="row">End a session after <span><input type="number" name="idleMinutes" min="2" max="240" required> minutes without input</span></label>
+    <p class="muted hint">Shorter pauses count as time. Changing this recalculates your history.</p>
+    <label class="row">Daily work goal <span><input type="number" name="goalHours" min="0.5" max="24" step="0.5" required> hours</span></label>
+    <label class="row">Time zone <input name="timeZone" list="zones" required></label><datalist id="zones"></datalist>
+    <p class="save"><button class="primary">Save changes</button><span id="saved" role="status" class="muted"></span></p>
   </form>
   <section><h3>Projects</h3><ul id="project-list"></ul>
-    <form id="add-project" class="inline"><input name="name" maxlength="40" placeholder="Project name" aria-label="Project name" required><button>Add project</button></form></section>
+    <form id="add-project" class="inline"><input name="name" maxlength="40" placeholder="Project name" aria-label="Project name" required><button class="primary">Add project</button></form></section>
   <section><h3>Devices</h3><ul id="device-list"></ul>
-    <div id="new-key" class="notice" hidden><p>Copy this key into the tracker now. It won't be shown again.</p><p><code></code> <button type="button">Copy key</button></p></div>
-    <form id="add-device" class="inline"><input name="name" maxlength="40" placeholder="Device name" aria-label="Device name" required><button>Create key</button></form></section>
+    <div id="new-key" class="notice" hidden><p>Copy this key into the tracker now. It won't be shown again.</p><p><code></code> <button type="button" class="soft">Copy key</button></p></div>
+    <form id="add-device" class="inline"><input name="name" maxlength="40" placeholder="Device name" aria-label="Device name" required><button class="primary">Create key</button></form></section>
 </dialog>
 <dialog id="project-dialog" aria-labelledby="project-title">
   <h2 id="project-title">New project</h2>
@@ -99,6 +112,7 @@
     <p class="buttons"><button type="button">Cancel</button><button class="primary">Add project</button></p>
   </form>
 </dialog>
+<p id="toast" role="status"></p>
 <div id="tip" role="tooltip" hidden></div>
 </body>
 </html>
